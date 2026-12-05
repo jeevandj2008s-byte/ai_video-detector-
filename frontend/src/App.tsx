@@ -154,11 +154,6 @@ export default function App() {
 
       <main id="top">
         <section className="pg-hero">
-          <div className="pg-hero-media" aria-hidden="true">
-            <img src="/images/hero-portrait.jpg" alt="" className="pg-hero-photo" fetchPriority="high" />
-            <div className="pg-hero-scrim" />
-          </div>
-
           <div className="container pg-hero-grid">
             <motion.div
               initial={{ opacity: 0.7, y: reduce ? 0 : motionTokens.distance.sm }}
@@ -249,33 +244,44 @@ export default function App() {
               </div>
             </motion.div>
 
-            <div className="pg-scan-stage" aria-hidden="true">
-              {!reduce && (
-                <motion.div
-                  className="pg-scan-line"
-                  initial={{ y: -220 }}
-                  animate={{ y: [-220, 40, -220] }}
-                  transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+            <div className="pg-scan-stage">
+              <div className="pg-scan-viewport">
+                <img
+                  src="/images/hero-portrait.jpg"
+                  alt="Studio portrait illustrating forehead and cheek physiological rPPG tracking regions"
+                  fetchPriority="high"
                 />
-              )}
 
-              <motion.div
-                className="pg-roi-reticle"
-                style={{ top: "18%", right: "24%" }}
-                animate={reduce ? undefined : { opacity: [0.65, 1, 0.65] }}
-                transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
-              >
-                Forehead ROI
-              </motion.div>
+                {!reduce && (
+                  <motion.div
+                    className="pg-scan-line"
+                    aria-hidden="true"
+                    initial={{ y: 20 }}
+                    animate={{ y: [20, 320, 20] }}
+                    transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+                  />
+                )}
 
-              <motion.div
-                className="pg-roi-reticle"
-                style={{ top: "48%", right: "29%" }}
-                animate={reduce ? undefined : { opacity: [0.6, 1, 0.6] }}
-                transition={{ duration: 2.8, delay: 0.7, repeat: Infinity, ease: "easeInOut" }}
-              >
-                Cheek ROI
-              </motion.div>
+                <motion.div
+                  className="pg-roi-reticle"
+                  aria-hidden="true"
+                  style={{ top: "17%", left: "58%" }}
+                  animate={reduce ? undefined : { opacity: [0.65, 1, 0.65] }}
+                  transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
+                >
+                  Forehead ROI
+                </motion.div>
+
+                <motion.div
+                  className="pg-roi-reticle"
+                  aria-hidden="true"
+                  style={{ top: "48%", left: "59%" }}
+                  animate={reduce ? undefined : { opacity: [0.6, 1, 0.6] }}
+                  transition={{ duration: 2.8, delay: 0.7, repeat: Infinity, ease: "easeInOut" }}
+                >
+                  Cheek ROI
+                </motion.div>
+              </div>
 
               <div className="pg-scan-readout">
                 <div style={{ fontSize: "var(--text-sm)", color: "var(--color-ink)", fontWeight: 500, marginBottom: "8px" }}>
