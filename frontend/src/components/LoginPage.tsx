@@ -56,7 +56,7 @@ function GoogleEmblem() {
 }
 
 export function LoginPage({ onNavigate }: LoginPageProps) {
-  const { isConfigured, signInWithGoogle } = useAuth();
+  const { signInWithGoogle } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reduce = useReducedMotion();
@@ -73,7 +73,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
 
   return (
     <main className="pg-login-page">
-      <SurveyCanvas activePinId="rppg" />
+      <SurveyCanvas activePinId="rppg" showLabels={false} />
 
       <div className="container pg-login-grid">
         {/* Left Column: Product storytelling & relief-focused reminder */}
@@ -133,13 +133,6 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
             </div>
 
             <div className="pg-notebook-grid pg-login-card-body">
-              {!isConfigured && (
-                <div className="pg-chip pg-chip--warn" style={{ marginBottom: "16px", display: "block" }}>
-                  Supabase credentials are not configured in <code>frontend/.env.local</code> yet. Add{" "}
-                  <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to enable Google Sign-In.
-                </div>
-              )}
-
               <button
                 type="button"
                 className="pg-btn pg-btn--google"

@@ -2,9 +2,10 @@ import { useEffect, useRef } from "react";
 
 interface SurveyCanvasProps {
   activePinId: string;
+  showLabels?: boolean;
 }
 
-export function SurveyCanvas({ activePinId }: SurveyCanvasProps) {
+export function SurveyCanvas({ activePinId, showLabels = true }: SurveyCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -120,22 +121,24 @@ export function SurveyCanvas({ activePinId }: SurveyCanvasProps) {
       ctx.restore();
 
       // Subtle surveyor region labels positioned cleanly away from the pin strip and notebook card
-      ctx.globalAlpha = 0.56;
-      ctx.fillStyle = inkColor;
-      ctx.font = '500 12px "Red Hat Text", sans-serif';
-      ctx.fillText("Forehead ROI · 0.70–4.00 Hz", w * 0.47, h * 0.30);
-      ctx.fillText("Cheek POS coherence field", w * 0.44, h * 0.58);
-      ctx.fillText(
-        activePinId === "visual" ? "36×36 CAN tensor active" : "Laplacian sharpness gate",
-        w * 0.48,
-        h * 0.90
-      );
+      if (showLabels) {
+        ctx.globalAlpha = 0.56;
+        ctx.fillStyle = inkColor;
+        ctx.font = '500 12px "Red Hat Text", sans-serif';
+        ctx.fillText("Forehead ROI · 0.70–4.00 Hz", w * 0.47, h * 0.30);
+        ctx.fillText("Cheek POS coherence field", w * 0.44, h * 0.58);
+        ctx.fillText(
+          activePinId === "visual" ? "36×36 CAN tensor active" : "Laplacian sharpness gate",
+          w * 0.48,
+          h * 0.90
+        );
+      }
     };
 
     draw();
     window.addEventListener("resize", draw);
     return () => window.removeEventListener("resize", draw);
-  }, [activePinId]);
+  }, [activePinId, showLabels]);
 
   return <canvas ref={canvasRef} className="pg-survey-canvas" aria-hidden="true" />;
 }
