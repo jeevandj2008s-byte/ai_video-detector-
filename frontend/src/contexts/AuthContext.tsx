@@ -1,19 +1,48 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 
+export interface UserProfile {
+  fullName: string;
+  email: string;
+  avatarUrl: string | null;
+  initials: string;
+}
+
 interface AuthContextValue {
   user: User | null;
+  profile: UserProfile | null;
   session: Session | null;
   loading: boolean;
   isConfigured: boolean;
-  signInWithEmail: (email: string, password: string) => Promise<{ error: string | null }>;
-  signUpWithEmail: (email: string, password: string) => Promise<{ error: string | null }>;
-  signInWithProvider: (provider: "github" | "google") => Promise<{ error: string | null }>;
+  signInWithGoogle: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+function extractProfile(user: User | null): UserProfile | null {
+  if (!user) return null;
+  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+  const email = user.email ?? "";
+  const fullName =
+    (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+    (typeof meta.name === "string" && meta.name.trim()) ||
+    email.split("@")[0] ||
+    "User";
+  const avatarUrl =
+    (typeof meta.avatar_url === "string" && meta.avatar_url) ||
+    (typeof meta.picture === "string" && meta.picture) ||
+    null;
+
+  const words = fullName.split(/\s+/).filter(Boolean);
+  const initials =
+    words.length >= 2
+      ? `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase()
+      : fullName.slice(0, 2).toUpperCase();
+
+  return { fullName, email, avatarUrl, initials };
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -39,21 +68,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
 
-  const signInWithEmail = async (email: string, password: string) => {
-    if (!supabase) return { error: "Supabase environment variables are not configured." };
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return { error: error ? error.message : null };
-  };
-
-  const signUpWithEmail = async (email: string, password: string) => {
-    if (!supabase) return { error: "Supabase environment variables are not configured." };
-    const { error } = await supabase.auth.signUp({ email, password });
-    return { error: error ? error.message : null };
-  };
-
-  const signInWithProvider = async (provider: "github" | "google") => {
-    if (!supabase) return { error: "Supabase environment variables are not configured." };
-    const { error } = await supabase.auth.signInWithOAuth({ provider });
+  const signInWithGoogle = async () => {
+    if (!supabase) {
+      return {
+        error: "Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in frontend/.env.local.",
+      };
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+      },
+    });
     return { error: error ? error.message : null };
   };
 
@@ -63,16 +89,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const user = session?.user ?? null;
+  const profile = useMemo(() => extractProfile(user), [user]);
+
   return (
     <AuthContext.Provider
       value={{
-        user: session?.user ?? null,
+        user,
+        profile,
         session,
         loading,
         isConfigured: isSupabaseConfigured,
-        signInWithEmail,
-        signUpWithEmail,
-        signInWithProvider,
+        signInWithGoogle,
         signOut,
       }}
     >
