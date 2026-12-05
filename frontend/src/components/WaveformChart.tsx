@@ -1,3 +1,6 @@
+import { motion, useReducedMotion } from "motion/react";
+import { motionTokens } from "../lib/motion-tokens";
+
 interface WaveformChartProps {
   waveforms: Record<string, number[]>;
   visualScores: number[];
@@ -25,6 +28,7 @@ function buildPolyline(values: number[], width: number, height: number, minVal: 
 export function WaveformChart({ waveforms, visualScores }: WaveformChartProps) {
   const width = 640;
   const height = 160;
+  const reduce = useReducedMotion();
 
   const entries = Object.entries(waveforms).filter(([, vals]) => vals.length > 1);
 
@@ -50,17 +54,24 @@ export function WaveformChart({ waveforms, visualScores }: WaveformChartProps) {
             aria-label="Normalized rPPG pulse waveforms across facial regions"
           >
             <line x1="0" y1={height / 2} x2={width} y2={height / 2} stroke="var(--color-rule)" strokeWidth="1" />
-            {entries.map(([name, vals]) => {
-              const sampled = vals.length > 240 ? vals.filter((_, idx) => idx % Math.ceil(vals.length / 240) === 0) : vals;
+            {entries.map(([name, vals], idx) => {
+              const sampled = vals.length > 240 ? vals.filter((_, i) => i % Math.ceil(vals.length / 240) === 0) : vals;
               const minV = Math.min(...sampled);
               const maxV = Math.max(...sampled);
               return (
-                <polyline
+                <motion.polyline
                   key={name}
                   fill="none"
                   stroke={TRACE_COLORS[name] ?? "var(--color-ink)"}
-                  strokeWidth="1.6"
+                  strokeWidth="1.75"
                   points={buildPolyline(sampled, width, height, minV, maxV)}
+                  initial={{ pathLength: reduce ? 1 : 0, opacity: reduce ? 1 : 0.4 }}
+                  animate={{ pathLength: 1, opacity: 1 }}
+                  transition={{
+                    duration: reduce ? 0.1 : motionTokens.duration.crawl,
+                    delay: idx * 0.08,
+                    ease: motionTokens.easing.smooth,
+                  }}
                 />
               );
             })}
@@ -74,7 +85,7 @@ export function WaveformChart({ waveforms, visualScores }: WaveformChartProps) {
 
       <div className="pg-well">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "12px" }}>
-          <h3 style={{ margin: 0, fontWeight: 500, fontSize: "var(--text-md)" }}>Visual & DeepFakesON-Phys frame scores</h3>
+          <h3 style={{ margin: 0, fontWeight: 500, fontSize: "var(--text-md)" }}>Visual &amp; DeepFakesON-Phys frame scores</h3>
           <span style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)" }}>0.0 genuine — 1.0 manipulated</span>
         </div>
 
@@ -94,17 +105,18 @@ export function WaveformChart({ waveforms, visualScores }: WaveformChartProps) {
               strokeDasharray="4 4"
               strokeWidth="1"
             />
-            <polyline
+            <motion.polyline
               fill="none"
               stroke="var(--color-signal-manipulated)"
-              strokeWidth="1.8"
+              strokeWidth="1.9"
               points={buildPolyline(visualScores, width, height, 0, 1)}
+              initial={{ pathLength: reduce ? 1 : 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: reduce ? 0.1 : motionTokens.duration.slow, ease: motionTokens.easing.smooth }}
             />
           </svg>
         ) : (
-          <p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>
-            No sampled frame scores available.
-          </p>
+          <p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>No sampled frame scores available.</p>
         )}
       </div>
     </div>

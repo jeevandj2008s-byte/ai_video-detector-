@@ -1,8 +1,11 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Activity, FileVideo, LogOut, Shield, Upload, UserCheck } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { AuthPanel } from "./components/AuthPanel";
 import { ResultDashboard } from "./components/ResultDashboard";
+import { SignalExplorer } from "./components/SignalExplorer";
 import { useAuth } from "./contexts/AuthContext";
+import { motionTokens } from "./lib/motion-tokens";
 import { supabase } from "./lib/supabase";
 import type { AnalysisResponse } from "./types/pulseguard";
 
@@ -19,6 +22,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AnalysisResponse | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const reduce = useReducedMotion();
 
   const validateAndSelect = (file: File | undefined) => {
     setError(null);
@@ -81,7 +85,6 @@ export default function App() {
       const data = (await response.json()) as AnalysisResponse;
       setResult(data);
 
-      // Persist non-biometric summary to Supabase if authenticated
       if (supabase && user) {
         await supabase.from("screening_runs").insert({
           user_id: user.id,
@@ -112,15 +115,26 @@ export default function App() {
           </a>
 
           <nav className="pg-nav-links" aria-label="Primary navigation">
+            <a href="#architecture" className="pg-nav-link">
+              Architecture
+            </a>
             <a href="#how-it-works" className="pg-nav-link">
-              How it works
+              Method
             </a>
             <a href="#privacy" className="pg-nav-link">
-              Privacy & limits
+              Privacy &amp; limits
             </a>
             {user ? (
               <div style={{ display: "inline-flex", alignItems: "center", gap: "12px" }}>
-                <span style={{ fontSize: "var(--text-sm)", color: "var(--color-ink-2)", display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                <span
+                  style={{
+                    fontSize: "var(--text-sm)",
+                    color: "var(--color-ink-2)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                  }}
+                >
                   <UserCheck size={15} strokeWidth={1.5} aria-hidden="true" />
                   {user.email ?? "Signed in"}
                 </span>
@@ -139,14 +153,24 @@ export default function App() {
       </header>
 
       <main id="top">
-        <section className="pg-hero pg-settle">
+        <section className="pg-hero">
+          <div className="pg-hero-media" aria-hidden="true">
+            <img src="/images/hero-portrait.jpg" alt="" className="pg-hero-photo" fetchPriority="high" />
+            <div className="pg-hero-scrim" />
+          </div>
+
           <div className="container pg-hero-grid">
-            <div>
+            <motion.div
+              initial={{ opacity: 0.7, y: reduce ? 0 : motionTokens.distance.sm }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: motionTokens.duration.slow, ease: motionTokens.easing.smooth }}
+            >
               <h1>See what the eye misses.</h1>
               <p className="pg-hero-lead">
-                Screen face videos using physiological pulse consistency and DeepFakesON-Phys visual evidence. When the
-                evidence is weak, PulseGuard says so.
+                Screen face videos using physiological pulse consistency and DeepFakesON-Phys visual evidence. When
+                signal quality drops, PulseGuard says so.
               </p>
+
               <div className="pg-actions">
                 <button
                   type="button"
@@ -164,82 +188,135 @@ export default function App() {
                   Choose file
                 </button>
               </div>
-            </div>
 
-            <div className="pg-well">
-              <div
-                role="button"
-                tabIndex={0}
-                className={`pg-dropzone ${dragActive ? "pg-dropzone--active" : ""}`}
-                onClick={() => fileInputRef.current?.click()}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
+              <div className="pg-workbench">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className={`pg-dropzone ${dragActive ? "pg-dropzone--active" : ""}`}
+                  onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                  onDragOver={(e) => {
                     e.preventDefault();
-                    fileInputRef.current?.click();
-                  }
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragActive(true);
-                }}
-                onDragLeave={() => setDragActive(false)}
-                onDrop={handleDrop}
-                aria-label="Upload a face video for hybrid screening"
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".mp4,.mov,.avi,.webm,.mkv"
-                  onChange={handleFileChange}
-                  style={{ display: "none" }}
-                />
+                    setDragActive(true);
+                  }}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={handleDrop}
+                  aria-label="Upload a face video for hybrid screening"
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".mp4,.mov,.avi,.webm,.mkv"
+                    onChange={handleFileChange}
+                    style={{ display: "none" }}
+                  />
 
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  {selectedFile ? (
-                    <FileVideo size={22} strokeWidth={1.5} color="var(--color-accent)" aria-hidden="true" />
-                  ) : (
-                    <Upload size={22} strokeWidth={1.5} color="var(--color-muted)" aria-hidden="true" />
-                  )}
-                  <div>
-                    <div style={{ fontWeight: 500 }}>
-                      {selectedFile ? selectedFile.name : "Drop a face video or browse"}
+                  <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                    {selectedFile ? (
+                      <FileVideo size={22} strokeWidth={1.5} color="var(--color-accent)" aria-hidden="true" />
+                    ) : (
+                      <Upload size={22} strokeWidth={1.5} color="var(--color-muted)" aria-hidden="true" />
+                    )}
+                    <div>
+                      <div style={{ fontWeight: 500 }}>
+                        {selectedFile ? selectedFile.name : "Drop a face video or browse"}
+                      </div>
+                      <div style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)" }}>
+                        {selectedFile
+                          ? `${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB · ready for screening`
+                          : "MP4, MOV, AVI, WebM or MKV · 8 to 30 seconds · max 100 MB"}
+                      </div>
                     </div>
-                    <div style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)" }}>
-                      {selectedFile
-                        ? `${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB · ready for screening`
-                        : "MP4, MOV, AVI, WebM or MKV · 8 to 30 seconds · max 100 MB"}
-                    </div>
+                  </div>
+
+                  <div className="pg-meta-row">
+                    <span>Physiological: POS rPPG</span>
+                    <span>Visual: DeepFakesON-Phys</span>
                   </div>
                 </div>
 
-                <div className="pg-meta-row">
-                  <span>Physiological branch: POS rPPG</span>
-                  <span>Visual branch: DeepFakesON-Phys</span>
+                {error && (
+                  <p role="alert" style={{ color: "var(--color-signal-manipulated)", fontSize: "var(--text-sm)", marginTop: "10px" }}>
+                    {error}
+                  </p>
+                )}
+              </div>
+            </motion.div>
+
+            <div className="pg-scan-stage" aria-hidden="true">
+              {!reduce && (
+                <motion.div
+                  className="pg-scan-line"
+                  initial={{ y: -220 }}
+                  animate={{ y: [-220, 40, -220] }}
+                  transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+                />
+              )}
+
+              <motion.div
+                className="pg-roi-reticle"
+                style={{ top: "18%", right: "24%" }}
+                animate={reduce ? undefined : { opacity: [0.65, 1, 0.65] }}
+                transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
+              >
+                Forehead ROI
+              </motion.div>
+
+              <motion.div
+                className="pg-roi-reticle"
+                style={{ top: "48%", right: "29%" }}
+                animate={reduce ? undefined : { opacity: [0.6, 1, 0.6] }}
+                transition={{ duration: 2.8, delay: 0.7, repeat: Infinity, ease: "easeInOut" }}
+              >
+                Cheek ROI
+              </motion.div>
+
+              <div className="pg-scan-readout">
+                <div style={{ fontSize: "var(--text-sm)", color: "var(--color-ink)", fontWeight: 500, marginBottom: "8px" }}>
+                  Dual-channel telemetry
+                </div>
+                <div className="pg-kv-list">
+                  <div className="pg-kv-row">
+                    <span className="pg-kv-label">Bandpass spectrum</span>
+                    <span className="pg-kv-value">0.70 – 4.00 Hz</span>
+                  </div>
+                  <div className="pg-kv-row" style={{ borderBottom: "none", paddingBottom: 0 }}>
+                    <span className="pg-kv-label">CNN frame tensor</span>
+                    <span className="pg-kv-value">36 × 36 Raw + Diff</span>
+                  </div>
                 </div>
               </div>
-
-              {error && (
-                <p role="alert" style={{ color: "var(--color-signal-manipulated)", fontSize: "var(--text-sm)", marginTop: "12px" }}>
-                  {error}
-                </p>
-              )}
             </div>
           </div>
         </section>
 
         {result && <ResultDashboard result={result} />}
 
+        <SignalExplorer />
+
         <section id="how-it-works" className="pg-section">
           <div className="container">
             <div className="pg-section-head">
-              <h2>Two independent channels, gated by signal quality</h2>
+              <h2>Three-stage screening pipeline</h2>
               <p>
-                Physiological colour signals are fragile under compression and motion, so a quality gate scales down
-                rPPG influence before fusion.
+                Every uploaded clip moves through frame-rate accurate decoding, dual-branch scoring, and quality-aware
+                fusion.
               </p>
             </div>
 
-            <ol className="pg-steps">
+            <motion.ol
+              className="pg-steps"
+              initial={{ opacity: 0.9, y: reduce ? 0 : motionTokens.distance.sm }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth }}
+            >
               <li className="pg-step-item">
                 <div className="pg-step-num">01</div>
                 <h3>Track facial skin regions</h3>
@@ -250,7 +327,7 @@ export default function App() {
               </li>
               <li className="pg-step-item">
                 <div className="pg-step-num">02</div>
-                <h3>Measure pulse & spatial cues</h3>
+                <h3>Measure pulse &amp; spatial cues</h3>
                 <p>
                   Computes Plane-Orthogonal-to-Skin (POS) waveforms alongside DeepFakesON-Phys spatial-temporal
                   manipulation scores.
@@ -264,7 +341,7 @@ export default function App() {
                   duration degrades evidence.
                 </p>
               </li>
-            </ol>
+            </motion.ol>
           </div>
         </section>
 
@@ -289,7 +366,9 @@ export default function App() {
               </div>
               <div className="pg-kv-row">
                 <span className="pg-kv-label">Authentic-proof boundary</span>
-                <span className="pg-kv-value">A low score does not prove authenticity; a missing pulse does not prove fakery</span>
+                <span className="pg-kv-value">
+                  A low score does not prove authenticity; a missing pulse does not prove fakery
+                </span>
               </div>
               <div className="pg-kv-row">
                 <span className="pg-kv-label">Authentication</span>
