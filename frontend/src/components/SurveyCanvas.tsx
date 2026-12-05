@@ -119,16 +119,16 @@ export function SurveyCanvas({ activePinId }: SurveyCanvasProps) {
       ctx.stroke();
       ctx.restore();
 
-      // Subtle surveyor region labels on the map
-      ctx.globalAlpha = 0.58;
+      // Subtle surveyor region labels positioned cleanly away from the pin strip and notebook card
+      ctx.globalAlpha = 0.56;
       ctx.fillStyle = inkColor;
       ctx.font = '500 12px "Red Hat Text", sans-serif';
-      ctx.fillText("Forehead ROI · 0.70–4.00 Hz", w * 0.69, h * 0.22);
-      ctx.fillText("Cheek POS coherence field", w * 0.48, h * 0.66);
+      ctx.fillText("Forehead ROI · 0.70–4.00 Hz", w * 0.47, h * 0.30);
+      ctx.fillText("Cheek POS coherence field", w * 0.44, h * 0.58);
       ctx.fillText(
         activePinId === "visual" ? "36×36 CAN tensor active" : "Laplacian sharpness gate",
-        w * 0.66,
-        h * 0.81
+        w * 0.48,
+        h * 0.90
       );
     };
 
