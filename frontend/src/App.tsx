@@ -1,11 +1,11 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { Activity, FileVideo, LogOut, Shield, Upload, UserCheck } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { Activity, ChevronLeft, ChevronRight, LogOut, Shield, UserCheck } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AuthPanel } from "./components/AuthPanel";
-import { ResultDashboard } from "./components/ResultDashboard";
-import { SignalExplorer } from "./components/SignalExplorer";
+import { InspectionRecord } from "./components/InspectionRecord";
+import { SurveyCanvas } from "./components/SurveyCanvas";
 import { useAuth } from "./contexts/AuthContext";
-import { motionTokens } from "./lib/motion-tokens";
+import { motionTokens, springs } from "./lib/motion-tokens";
 import { supabase } from "./lib/supabase";
 import type { AnalysisResponse } from "./types/pulseguard";
 
@@ -13,9 +13,73 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || ""
 const ALLOWED_EXT = [".mp4", ".mov", ".avi", ".webm", ".mkv"];
 const MAX_MB = 100;
 
+interface PinRecord {
+  id: string;
+  marker: string;
+  title: string;
+  timestamp: string;
+  headlineFigure: string;
+  unitLabel: string;
+  cells: Array<{ label: string; value: string; mono?: boolean }>;
+  badge: string;
+  badgeTone: "green" | "warn";
+}
+
+const HERO_PINS: PinRecord[] = [
+  {
+    id: "rppg",
+    marker: "●",
+    title: "Forehead & Cheek POS",
+    timestamp: "00:08 – 00:30",
+    headlineFigure: "0.70–4.00",
+    unitLabel: "Hz bandpass",
+    cells: [
+      { label: "Regions", value: "Forehead + cheeks" },
+      { label: "Method", value: "POS + FFT SNR" },
+      { label: "Coherence", value: "Cross-ROI", mono: true },
+      { label: "Window", value: "5s overlap", mono: true },
+    ],
+    badge: "Physiological branch",
+    badgeTone: "green",
+  },
+  {
+    id: "visual",
+    marker: "◆",
+    title: "DeepFakesON-Phys CAN",
+    timestamp: "36×36 tensor",
+    headlineFigure: "Raw + Diff",
+    unitLabel: "Spatial-temporal",
+    cells: [
+      { label: "Foundation", value: "BiDAlab / 2020" },
+      { label: "Input", value: "36×36 face crop", mono: true },
+      { label: "Temporal", value: "(Ct − Ct-1)/(Ct + Ct-1)", mono: true },
+      { label: "Fusion", value: "Trimmed + top 20%" },
+    ],
+    badge: "Visual branch",
+    badgeTone: "warn",
+  },
+  {
+    id: "quality",
+    marker: "▲",
+    title: "Quality Gate",
+    timestamp: "Pre-fusion",
+    headlineFigure: "≥ 120 px",
+    unitLabel: "Min face width",
+    cells: [
+      { label: "Sharpness", value: "Laplacian ≥ 150", mono: true },
+      { label: "Coverage", value: "≥ 80% frames", mono: true },
+      { label: "Motion", value: "≤ 0.02 index", mono: true },
+      { label: "Fallback", value: "Uncertain (< 0.20)" },
+    ],
+    badge: "Honest uncertainty",
+    badgeTone: "green",
+  },
+];
+
 export default function App() {
   const { user, session, isConfigured, signOut } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
+  const [pinIndex, setPinIndex] = useState(0);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -23,6 +87,8 @@ export default function App() {
   const [result, setResult] = useState<AnalysisResponse | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const reduce = useReducedMotion();
+
+  const activePin = HERO_PINS[pinIndex];
 
   const validateAndSelect = (file: File | undefined) => {
     setError(null);
@@ -37,6 +103,8 @@ export default function App() {
       return;
     }
     setSelectedFile(file);
+    const target = document.getElementById("screening-record");
+    if (target) target.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
   };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -51,7 +119,7 @@ export default function App() {
 
   const handleAnalyze = async () => {
     if (!selectedFile) {
-      setError("Select a face video before starting analysis.");
+      fileInputRef.current?.click();
       return;
     }
     if (isConfigured && !session) {
@@ -110,281 +178,388 @@ export default function App() {
       <header className="pg-nav">
         <div className="container pg-nav-inner">
           <a href="#top" className="pg-wordmark">
-            <Activity size={18} strokeWidth={1.5} color="var(--color-accent)" aria-hidden="true" />
+            <Activity size={18} strokeWidth={1.75} aria-hidden="true" />
             <span>PulseGuard</span>
           </a>
 
           <nav className="pg-nav-links" aria-label="Primary navigation">
-            <a href="#architecture" className="pg-nav-link">
-              Architecture
+            <a href="#screening-record" className="pg-nav-link">
+              The record
             </a>
-            <a href="#how-it-works" className="pg-nav-link">
-              Method
+            <a href="#field-conditions" className="pg-nav-link">
+              Field guide
             </a>
-            <a href="#privacy" className="pg-nav-link">
-              Privacy &amp; limits
+            <a href="#evaluation" className="pg-nav-link">
+              Evaluation
             </a>
+            <a href="#boundaries" className="pg-nav-link">
+              Boundaries
+            </a>
+          </nav>
+
+          <div className="pg-nav-actions">
+            <span className="pg-nav-note pg-mono">8–30s · ≤ 100 MB</span>
             {user ? (
-              <div style={{ display: "inline-flex", alignItems: "center", gap: "12px" }}>
-                <span
-                  style={{
-                    fontSize: "var(--text-sm)",
-                    color: "var(--color-ink-2)",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "6px",
-                  }}
-                >
-                  <UserCheck size={15} strokeWidth={1.5} aria-hidden="true" />
+              <>
+                <span className="pg-nav-note" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  <UserCheck size={14} strokeWidth={1.75} aria-hidden="true" />
                   {user.email ?? "Signed in"}
                 </span>
-                <button type="button" className="pg-btn pg-btn--secondary" onClick={signOut}>
-                  <LogOut size={15} strokeWidth={1.5} aria-hidden="true" />
+                <button type="button" className="pg-btn pg-btn--compact" onClick={signOut}>
+                  <LogOut size={14} strokeWidth={1.75} aria-hidden="true" />
                   Sign out
                 </button>
-              </div>
+              </>
             ) : (
-              <button type="button" className="pg-btn pg-btn--secondary" onClick={() => setAuthOpen(true)}>
+              <button type="button" className="pg-btn pg-btn--compact" onClick={() => setAuthOpen(true)}>
                 Sign in
               </button>
             )}
-          </nav>
+          </div>
         </div>
       </header>
 
       <main id="top">
+        {/* Furrow Map Hero */}
         <section className="pg-hero">
+          <SurveyCanvas activePinId={activePin.id} />
+
           <div className="container pg-hero-grid">
             <motion.div
-              initial={{ opacity: 0.7, y: reduce ? 0 : motionTokens.distance.sm }}
+              initial={{ opacity: 0.8, y: reduce ? 0 : motionTokens.distance.sm }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: motionTokens.duration.slow, ease: motionTokens.easing.smooth }}
             >
               <h1>See what the eye misses.</h1>
               <p className="pg-hero-lead">
-                Screen face videos using physiological pulse consistency and DeepFakesON-Phys visual evidence. When
-                signal quality drops, PulseGuard says so.
+                Facial pulse consistency and DeepFakesON-Phys spatial-temporal evidence, logged per clip and gated by
+                signal quality.
               </p>
 
-              <div className="pg-actions">
+              <div className="pg-hero-actions">
                 <button
                   type="button"
                   className="pg-btn pg-btn--primary"
-                  onClick={handleAnalyze}
-                  disabled={analyzing || !selectedFile}
+                  onClick={() => (selectedFile ? handleAnalyze() : fileInputRef.current?.click())}
+                  disabled={analyzing}
                 >
-                  {analyzing ? "Analysing clip..." : "Analyse a video"}
+                  {analyzing ? "Screening clip..." : selectedFile ? "Analyse selected clip" : "Analyse a video"}
                 </button>
-                <button
-                  type="button"
-                  className="pg-btn pg-btn--secondary"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  Choose file
-                </button>
+                <a href="#screening-record" className="pg-btn">
+                  See the record
+                </a>
               </div>
 
-              <div className="pg-workbench">
-                <div
-                  role="button"
-                  tabIndex={0}
-                  className={`pg-dropzone ${dragActive ? "pg-dropzone--active" : ""}`}
-                  onClick={() => fileInputRef.current?.click()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      fileInputRef.current?.click();
-                    }
-                  }}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragActive(true);
-                  }}
-                  onDragLeave={() => setDragActive(false)}
-                  onDrop={handleDrop}
-                  aria-label="Upload a face video for hybrid screening"
-                >
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".mp4,.mov,.avi,.webm,.mkv"
-                    onChange={handleFileChange}
-                    style={{ display: "none" }}
-                  />
-
-                  <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                    {selectedFile ? (
-                      <FileVideo size={22} strokeWidth={1.5} color="var(--color-accent)" aria-hidden="true" />
-                    ) : (
-                      <Upload size={22} strokeWidth={1.5} color="var(--color-muted)" aria-hidden="true" />
-                    )}
-                    <div>
-                      <div style={{ fontWeight: 500 }}>
-                        {selectedFile ? selectedFile.name : "Drop a face video or browse"}
-                      </div>
-                      <div style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)" }}>
-                        {selectedFile
-                          ? `${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB · ready for screening`
-                          : "MP4, MOV, AVI, WebM or MKV · 8 to 30 seconds · max 100 MB"}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pg-meta-row">
-                    <span>Physiological: POS rPPG</span>
-                    <span>Visual: DeepFakesON-Phys</span>
-                  </div>
-                </div>
-
-                {error && (
-                  <p role="alert" style={{ color: "var(--color-signal-manipulated)", fontSize: "var(--text-sm)", marginTop: "10px" }}>
-                    {error}
-                  </p>
-                )}
+              <div className="pg-hero-caption pg-mono">
+                {selectedFile
+                  ? `Selected: ${selectedFile.name} (${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB)`
+                  : "MP4, MOV, AVI, WebM or MKV · Temporary files deleted after inference"}
               </div>
             </motion.div>
 
-            <div className="pg-scan-stage">
-              <div className="pg-scan-viewport">
-                <img
-                  src="/images/hero-portrait.jpg"
-                  alt="Studio portrait illustrating forehead and cheek physiological rPPG tracking regions"
-                  fetchPriority="high"
-                />
-
-                {!reduce && (
-                  <motion.div
-                    className="pg-scan-line"
-                    aria-hidden="true"
-                    initial={{ y: 20 }}
-                    animate={{ y: [20, 320, 20] }}
-                    transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-                  />
-                )}
-
-                <motion.div
-                  className="pg-roi-reticle"
-                  aria-hidden="true"
-                  style={{ top: "17%", left: "58%" }}
-                  animate={reduce ? undefined : { opacity: [0.65, 1, 0.65] }}
-                  transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
-                >
-                  Forehead ROI
-                </motion.div>
-
-                <motion.div
-                  className="pg-roi-reticle"
-                  aria-hidden="true"
-                  style={{ top: "48%", left: "59%" }}
-                  animate={reduce ? undefined : { opacity: [0.6, 1, 0.6] }}
-                  transition={{ duration: 2.8, delay: 0.7, repeat: Infinity, ease: "easeInOut" }}
-                >
-                  Cheek ROI
-                </motion.div>
+            {/* Right: Pinned Detection Field & Open Waterproof Notebook Card */}
+            <div className="pg-map-stage">
+              <div className="pg-map-pins" role="tablist" aria-label="Pipeline survey pins">
+                {HERO_PINS.map((pin, idx) => {
+                  const isActive = idx === pinIndex;
+                  return (
+                    <button
+                      key={pin.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`pg-pin-btn ${isActive ? "pg-pin-btn--active" : ""}`}
+                      onClick={() => setPinIndex(idx)}
+                    >
+                      <span className="pg-pin-dot" aria-hidden="true" />
+                      <span>{pin.title}</span>
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="pg-scan-readout">
-                <div style={{ fontSize: "var(--text-sm)", color: "var(--color-ink)", fontWeight: 500, marginBottom: "8px" }}>
-                  Dual-channel telemetry
-                </div>
-                <div className="pg-kv-list">
-                  <div className="pg-kv-row">
-                    <span className="pg-kv-label">Bandpass spectrum</span>
-                    <span className="pg-kv-value">0.70 – 4.00 Hz</span>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activePin.id}
+                  className="pg-entry-card"
+                  initial={{ opacity: 0, y: reduce ? 0 : motionTokens.distance.sm }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: reduce ? 0 : -motionTokens.distance.xs }}
+                  transition={reduce ? { duration: 0.1 } : springs.snappy}
+                >
+                  <div className="pg-entry-head">
+                    <div className="pg-entry-head-meta">
+                      <span>
+                        {activePin.marker} {activePin.title}
+                      </span>
+                      <span className="pg-mono">{activePin.timestamp}</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: "10px" }}>
+                      <span className="pg-entry-figure">{activePin.headlineFigure}</span>
+                      <span style={{ fontSize: "var(--text-xs)", color: "var(--color-paper-3)" }}>
+                        {activePin.unitLabel}
+                      </span>
+                    </div>
                   </div>
-                  <div className="pg-kv-row" style={{ borderBottom: "none", paddingBottom: 0 }}>
-                    <span className="pg-kv-label">CNN frame tensor</span>
-                    <span className="pg-kv-value">36 × 36 Raw + Diff</span>
+
+                  <div className="pg-notebook-grid">
+                    <div className="pg-entry-cells">
+                      {activePin.cells.map((cell) => (
+                        <div className="pg-entry-cell" key={cell.label}>
+                          <div className="pg-cell-label">{cell.label}</div>
+                          <div className={`pg-cell-val ${cell.mono ? "pg-mono" : ""}`}>{cell.value}</div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="pg-entry-foot">
+                      <button
+                        type="button"
+                        className="pg-btn pg-btn--compact"
+                        aria-label="Previous pipeline pin"
+                        onClick={() => setPinIndex((pinIndex - 1 + HERO_PINS.length) % HERO_PINS.length)}
+                      >
+                        <ChevronLeft size={15} strokeWidth={1.75} />
+                      </button>
+
+                      <span className={`pg-chip ${activePin.badgeTone === "green" ? "pg-chip--green" : "pg-chip--warn"}`}>
+                        {activePin.badge}
+                      </span>
+
+                      <button
+                        type="button"
+                        className="pg-btn pg-btn--compact"
+                        aria-label="Next pipeline pin"
+                        onClick={() => setPinIndex((pinIndex + 1) % HERO_PINS.length)}
+                      >
+                        <ChevronRight size={15} strokeWidth={1.75} />
+                      </button>
+                    </div>
                   </div>
-                </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 2: Ready when the clip arrives (Furrow Fieldbook Workbench + Sheet) */}
+        <section id="screening-record" className="pg-section">
+          <div className="container pg-split">
+            <div>
+              <div className="pg-section-head">
+                <h2>Ready when the clip arrives</h2>
+                <p>
+                  The three signals PulseGuard logs per clip, fused only when facial tracking and sharpness stay in range.
+                </p>
+              </div>
+
+              <ul className="pg-ruled">
+                <li className="pg-ruled-item">
+                  <button type="button" className="pg-ruled-btn" onClick={() => setPinIndex(0)}>
+                    <div className="pg-ruled-title">
+                      <span aria-hidden="true">●</span>
+                      <span>Physiological rPPG</span>
+                    </div>
+                    <p className="pg-ruled-desc">
+                      Forehead and cheek POS waveforms filtered 0.70–4.00 Hz, with cross-region coherence and spectral
+                      SNR.
+                    </p>
+                  </button>
+                </li>
+                <li className="pg-ruled-item">
+                  <button type="button" className="pg-ruled-btn" onClick={() => setPinIndex(1)}>
+                    <div className="pg-ruled-title">
+                      <span aria-hidden="true">◆</span>
+                      <span>DeepFakesON-Phys CAN</span>
+                    </div>
+                    <p className="pg-ruled-desc">
+                      Convolutional Attention Network combining 36×36 normalised appearance frames and temporal frame
+                      differences.
+                    </p>
+                  </button>
+                </li>
+                <li className="pg-ruled-item">
+                  <button type="button" className="pg-ruled-btn" onClick={() => setPinIndex(2)}>
+                    <div className="pg-ruled-title">
+                      <span aria-hidden="true">▲</span>
+                      <span>Quality gate &amp; fusion</span>
+                    </div>
+                    <p className="pg-ruled-desc">
+                      Attenuates pulse weight under blur, motion, or small faces (&lt; 120 px) and returns Uncertain
+                      rather than forcing a claim.
+                    </p>
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <InspectionRecord
+              selectedFile={selectedFile}
+              dragActive={dragActive}
+              analyzing={analyzing}
+              error={error}
+              result={result}
+              fileInputRef={fileInputRef}
+              onFileChange={handleFileChange}
+              onDrop={handleDrop}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onAnalyze={handleAnalyze}
+            />
+          </div>
+        </section>
+
+        {/* Section 3: Real-life Capture Conditions & PDF Evaluation Protocol */}
+        <section id="field-conditions" className="pg-section">
+          <div className="container">
+            <div className="pg-section-head">
+              <h2>Recording conditions in plain daylight</h2>
+              <p>
+                Physiological pulse extraction is fragile under compression and motion. Controlled real clips come first,
+                validated against reference oximetry before any deepfake screening claim.
+              </p>
+            </div>
+
+            <div className="pg-photo-grid">
+              <div className="pg-photo-card">
+                <figure>
+                  <div className="pg-photo-frame">
+                    <img
+                      src="/images/natural-rppg-subject.jpg"
+                      alt="Front-facing subject seated in even window daylight showing clear forehead and cheek skin"
+                      loading="lazy"
+                    />
+                  </div>
+                  <figcaption className="pg-photo-caption">
+                    <strong style={{ color: "var(--color-ink)", fontWeight: 500 }}>Recommended input clip:</strong>{" "}
+                    one prominent front-facing subject, 10–30 seconds, steady camera, even daylight, minimal
+                    re-encoding.
+                  </figcaption>
+                </figure>
+              </div>
+
+              <div className="pg-photo-card">
+                <figure>
+                  <div className="pg-photo-frame">
+                    <img
+                      src="/images/natural-lab-bench.jpg"
+                      alt="Daylight evaluation desk with calibrated display, open field notebook, colour reference chart, and camera tripod"
+                      loading="lazy"
+                    />
+                  </div>
+                  <figcaption className="pg-photo-caption">
+                    <strong style={{ color: "var(--color-ink)", fontWeight: 500 }}>Physiological validation:</strong>{" "}
+                    benchmark POS and CHROM heart-rate MAE, RMSE, and SNR on UBFC-rPPG and PURE via rPPG-Toolbox.
+                  </figcaption>
+                </figure>
               </div>
             </div>
           </div>
         </section>
 
-        {result && <ResultDashboard result={result} />}
-
-        <SignalExplorer />
-
-        <section id="how-it-works" className="pg-section">
-          <div className="container">
-            <div className="pg-section-head">
-              <h2>Three-stage screening pipeline</h2>
-              <p>
-                Every uploaded clip moves through frame-rate accurate decoding, dual-branch scoring, and quality-aware
-                fusion.
-              </p>
+        {/* Section 4: PDF Evaluation & Required Ablations + Boundaries */}
+        <section id="evaluation" className="pg-section">
+          <div className="container pg-split">
+            <div>
+              <div className="pg-section-head">
+                <h2>Leakage-safe evaluation &amp; ablations</h2>
+                <p>
+                  DeepFakesON-Phys reported &gt;98% AUC on Celeb-DF and DFDC, but those scores are not PulseGuard&apos;s
+                  accuracy until subject- and source-separated evaluation completes.
+                </p>
+              </div>
             </div>
 
-            <motion.ol
-              className="pg-steps"
-              initial={{ opacity: 0.9, y: reduce ? 0 : motionTokens.distance.sm }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth }}
-            >
-              <li className="pg-step-item">
-                <div className="pg-step-num">01</div>
-                <h3>Track facial skin regions</h3>
-                <p>
-                  Reads the video&apos;s true frame rate up to 30 seconds and extracts forehead and cheek RGB traces from
-                  the prominent face.
-                </p>
-              </li>
-              <li className="pg-step-item">
-                <div className="pg-step-num">02</div>
-                <h3>Measure pulse &amp; spatial cues</h3>
-                <p>
-                  Computes Plane-Orthogonal-to-Skin (POS) waveforms alongside DeepFakesON-Phys spatial-temporal
-                  manipulation scores.
-                </p>
-              </li>
-              <li className="pg-step-item">
-                <div className="pg-step-num">03</div>
-                <h3>Report honest uncertainty</h3>
-                <p>
-                  Returns Likely Manipulated, No Strong Manipulation Signal, or Uncertain when blur, motion, or short
-                  duration degrades evidence.
-                </p>
-              </li>
-            </motion.ol>
+            <div className="pg-sheet">
+              <div className="pg-sheet-head">
+                <div className="pg-sheet-title">Required ablation matrix (Build Guide § 20.3)</div>
+                <div className="pg-sheet-sub pg-mono">Subject-separated &amp; cross-dataset splits</div>
+              </div>
+              <table className="pg-table">
+                <thead>
+                  <tr>
+                    <th>Experiment</th>
+                    <th>Purpose</th>
+                    <th>Leakage control</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Visual only</td>
+                    <td>Baseline spatial-temporal detector</td>
+                    <td>Identity split</td>
+                  </tr>
+                  <tr>
+                    <td>rPPG only</td>
+                    <td>Measures physiological contribution</td>
+                    <td>Codec equalised</td>
+                  </tr>
+                  <tr>
+                    <td>Visual + rPPG</td>
+                    <td>Tests whether fusion improves ROC-AUC</td>
+                    <td>Source paired</td>
+                  </tr>
+                  <tr>
+                    <td>Visual + rPPG (no gate)</td>
+                    <td>Measures quality gate value on blur/motion</td>
+                    <td>Cross-dataset</td>
+                  </tr>
+                  <tr>
+                    <td>Visual + quality gate</td>
+                    <td>Verifies gains are not from quality alone</td>
+                    <td>No filename leaks</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
-        <section id="privacy" className="pg-section">
-          <div className="container">
+        <section id="boundaries" className="pg-section">
+          <div className="container pg-split">
             <div className="pg-section-head">
-              <h2>Privacy and screening boundaries</h2>
+              <h2>What PulseGuard must not claim</h2>
               <p>
-                PulseGuard is an experimental screening system. It must not be treated as forensic proof, legal
-                verification, or medical advice.
+                Outputs are screening results, never forensic proof, legal evidence, identity authentication, or medical
+                advice.
               </p>
             </div>
 
-            <div className="pg-kv-list">
-              <div className="pg-kv-row">
-                <span className="pg-kv-label">Temporary upload handling</span>
-                <span className="pg-kv-value">Deleted immediately in a server finally block after inference</span>
+            <div className="pg-sheet">
+              <div className="pg-sheet-head">
+                <div className="pg-sheet-title">Safety, privacy &amp; honest limits (§ 1.2 &amp; § 21)</div>
+                <div className="pg-sheet-sub" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  <Shield size={13} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Supabase Auth + Postgres Row Level Security</span>
+                </div>
               </div>
-              <div className="pg-kv-row">
-                <span className="pg-kv-label">Biometric storage</span>
-                <span className="pg-kv-value">No raw frames or facial embeddings are ever persisted</span>
-              </div>
-              <div className="pg-kv-row">
-                <span className="pg-kv-label">Authentic-proof boundary</span>
-                <span className="pg-kv-value">
-                  A low score does not prove authenticity; a missing pulse does not prove fakery
-                </span>
-              </div>
-              <div className="pg-kv-row">
-                <span className="pg-kv-label">Authentication</span>
-                <span className="pg-kv-value">
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                    <Shield size={14} strokeWidth={1.5} aria-hidden="true" />
-                    Supabase Auth + Postgres Row Level Security
-                  </span>
-                </span>
-              </div>
+              <table className="pg-table">
+                <tbody>
+                  <tr>
+                    <td className="pg-table-section">Low manipulation score</td>
+                    <td>Never proves a clip is authentic; modern generators can preserve pulse cues.</td>
+                  </tr>
+                  <tr>
+                    <td className="pg-table-section">Missing pulse signal</td>
+                    <td>Never proves a clip is fake; compression, motion, and lighting mask rPPG.</td>
+                  </tr>
+                  <tr>
+                    <td className="pg-table-section">Confidence level</td>
+                    <td>Not a calibrated probability until post-hoc calibration on out-of-fold splits.</td>
+                  </tr>
+                  <tr>
+                    <td className="pg-table-section">Temporary uploads</td>
+                    <td>Written to a random temporary path and deleted in a server finally block.</td>
+                  </tr>
+                  <tr>
+                    <td className="pg-table-section">Biometric data</td>
+                    <td>No video frames or facial embeddings are logged or persisted in Supabase.</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </section>
@@ -396,8 +571,11 @@ export default function App() {
             Two detection channels. Quality-aware scoring. An honest uncertainty result.
           </div>
           <div className="pg-footer-meta">
-            <span>PulseGuard · Research MVP built on BiDAlab/DeepFakesON-Phys &amp; POS rPPG</span>
-            <span>Not for forensic, legal, or medical diagnostic use.</span>
+            <span>
+              PulseGuard Research MVP · Built on BiDAlab/DeepFakesON-Phys (Hernandez-Ortega et al., 2020), rPPG-Toolbox,
+              and POS (Wang et al., 2017)
+            </span>
+            <span className="pg-mono">Screening result only — not forensic or medical proof</span>
           </div>
         </div>
       </footer>

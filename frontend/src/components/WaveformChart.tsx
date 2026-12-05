@@ -7,9 +7,9 @@ interface WaveformChartProps {
 }
 
 const TRACE_COLORS: Record<string, string> = {
-  forehead: "var(--color-signal-pulse)",
+  forehead: "var(--color-green)",
   left_cheek: "var(--color-accent)",
-  right_cheek: "var(--color-ink-2)",
+  right_cheek: "var(--color-water)",
 };
 
 function buildPolyline(values: number[], width: number, height: number, minVal: number, maxVal: number): string {
@@ -26,20 +26,21 @@ function buildPolyline(values: number[], width: number, height: number, minVal: 
 }
 
 export function WaveformChart({ waveforms, visualScores }: WaveformChartProps) {
-  const width = 640;
-  const height = 160;
+  const width = 560;
+  const height = 140;
   const reduce = useReducedMotion();
-
   const entries = Object.entries(waveforms).filter(([, vals]) => vals.length > 1);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-      <div className="pg-well">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "12px" }}>
-          <h3 style={{ margin: 0, fontWeight: 500, fontSize: "var(--text-md)" }}>Facial rPPG pulse traces</h3>
-          <div style={{ display: "flex", gap: "16px", fontSize: "var(--text-sm)", color: "var(--color-muted)" }}>
+    <div className="pg-charts-row">
+      <div className="pg-sheet">
+        <div className="pg-sheet-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+          <span className="pg-sheet-title" style={{ fontSize: "var(--text-md)" }}>
+            Facial rPPG pulse traces
+          </span>
+          <div style={{ display: "flex", gap: "12px", fontSize: "var(--text-xs)" }}>
             {entries.map(([name]) => (
-              <span key={name} style={{ color: TRACE_COLORS[name] ?? "var(--color-ink)" }}>
+              <span key={name} style={{ color: TRACE_COLORS[name] ?? "var(--color-ink)", fontWeight: 500 }}>
                 {name.replace("_", " ")}
               </span>
             ))}
@@ -49,13 +50,13 @@ export function WaveformChart({ waveforms, visualScores }: WaveformChartProps) {
         {entries.length > 0 ? (
           <svg
             viewBox={`0 0 ${width} ${height}`}
-            style={{ width: "100%", height: "160px", display: "block" }}
+            style={{ width: "100%", height: "140px", display: "block" }}
             role="img"
             aria-label="Normalized rPPG pulse waveforms across facial regions"
           >
             <line x1="0" y1={height / 2} x2={width} y2={height / 2} stroke="var(--color-rule)" strokeWidth="1" />
             {entries.map(([name, vals], idx) => {
-              const sampled = vals.length > 240 ? vals.filter((_, i) => i % Math.ceil(vals.length / 240) === 0) : vals;
+              const sampled = vals.length > 220 ? vals.filter((_, i) => i % Math.ceil(vals.length / 220) === 0) : vals;
               const minV = Math.min(...sampled);
               const maxV = Math.max(...sampled);
               return (
@@ -63,10 +64,10 @@ export function WaveformChart({ waveforms, visualScores }: WaveformChartProps) {
                   key={name}
                   fill="none"
                   stroke={TRACE_COLORS[name] ?? "var(--color-ink)"}
-                  strokeWidth="1.75"
+                  strokeWidth="1.8"
                   points={buildPolyline(sampled, width, height, minV, maxV)}
-                  initial={{ pathLength: reduce ? 1 : 0, opacity: reduce ? 1 : 0.4 }}
-                  animate={{ pathLength: 1, opacity: 1 }}
+                  initial={{ pathLength: reduce ? 1 : 0 }}
+                  animate={{ pathLength: 1 }}
                   transition={{
                     duration: reduce ? 0.1 : motionTokens.duration.crawl,
                     delay: idx * 0.08,
@@ -77,16 +78,16 @@ export function WaveformChart({ waveforms, visualScores }: WaveformChartProps) {
             })}
           </svg>
         ) : (
-          <p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>
-            No reliable pulse trace could be extracted from tracked skin regions.
-          </p>
+          <p className="pg-sheet-sub">No reliable pulse trace could be extracted from tracked skin regions.</p>
         )}
       </div>
 
-      <div className="pg-well">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "12px" }}>
-          <h3 style={{ margin: 0, fontWeight: 500, fontSize: "var(--text-md)" }}>Visual &amp; DeepFakesON-Phys frame scores</h3>
-          <span style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)" }}>0.0 genuine — 1.0 manipulated</span>
+      <div className="pg-sheet">
+        <div className="pg-sheet-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+          <span className="pg-sheet-title" style={{ fontSize: "var(--text-md)" }}>
+            DeepFakesON-Phys frame scores
+          </span>
+          <span className="pg-sheet-sub pg-mono">0.0 genuine – 1.0 flagged</span>
         </div>
 
         {visualScores.length > 0 ? (
@@ -101,14 +102,14 @@ export function WaveformChart({ waveforms, visualScores }: WaveformChartProps) {
               y1={height / 2}
               x2={width}
               y2={height / 2}
-              stroke="var(--color-rule-2)"
+              stroke="var(--color-muted)"
               strokeDasharray="4 4"
               strokeWidth="1"
             />
             <motion.polyline
               fill="none"
-              stroke="var(--color-signal-manipulated)"
-              strokeWidth="1.9"
+              stroke="var(--color-error)"
+              strokeWidth="2"
               points={buildPolyline(visualScores, width, height, 0, 1)}
               initial={{ pathLength: reduce ? 1 : 0 }}
               animate={{ pathLength: 1 }}
@@ -116,7 +117,7 @@ export function WaveformChart({ waveforms, visualScores }: WaveformChartProps) {
             />
           </svg>
         ) : (
-          <p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>No sampled frame scores available.</p>
+          <p className="pg-sheet-sub">No sampled frame scores available.</p>
         )}
       </div>
     </div>
