@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/authpanel.tsx","./src/components/resultdashboard.tsx","./src/components/signalexplorer.tsx","./src/components/waveformchart.tsx","./src/contexts/authcontext.tsx","./src/hooks/use-safe-motion.ts","./src/lib/motion-tokens.ts","./src/lib/supabase.ts","./src/types/pulseguard.ts"],"version":"5.7.3"}
