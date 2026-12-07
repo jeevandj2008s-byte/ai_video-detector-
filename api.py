@@ -1,6 +1,6 @@
 import os
-import shutil
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
@@ -14,6 +14,21 @@ from pulseguard.models.visual_model import VisualDetector
 from pulseguard.pipeline import PulseGuardPipeline
 from pulseguard.schemas import AnalysisResponse
 from pulseguard.video_io import ALLOWED_SUFFIXES, VideoValidationError
+
+
+def _load_local_env() -> None:
+    env_path = Path(__file__).resolve().parent / ".env"
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
+
+
+_load_local_env()
 
 app = FastAPI(
     title="PulseGuard API",
@@ -42,13 +57,22 @@ def get_pipeline() -> PulseGuardPipeline:
     return _pipeline
 
 
+@lru_cache(maxsize=4)
+def _get_jwks_client(jwks_url: str):
+    import jwt
+
+    return jwt.PyJWKClient(jwks_url)
+
+
 def verify_supabase_token(authorization: Optional[str] = Header(default=None)) -> dict:
     """
-    Verifies a Supabase JWT Bearer token when SUPABASE_JWT_SECRET is configured.
-    In local development without SUPABASE_JWT_SECRET, allows requests with a dev-mode marker.
+    Verifies a Supabase JWT Bearer token using JWKS (SUPABASE_URL) or HS256 secret (SUPABASE_JWT_SECRET).
+    In local development when neither is configured, allows requests with a dev-mode marker.
     """
+    supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     jwt_secret = os.getenv("SUPABASE_JWT_SECRET")
-    if not jwt_secret:
+
+    if not supabase_url and not jwt_secret:
         return {"sub": "local-dev", "mode": "unauthenticated-dev"}
 
     if not authorization or not authorization.startswith("Bearer "):
@@ -61,17 +85,38 @@ def verify_supabase_token(authorization: Optional[str] = Header(default=None)) -
     try:
         import jwt  # PyJWT
 
-        payload = jwt.decode(
-            token,
-            jwt_secret,
-            algorithms=["HS256"],
-            audience="authenticated",
+        if supabase_url:
+            header = jwt.get_unverified_header(token)
+            alg = header.get("alg", "")
+            if alg in ("ES256", "RS256"):
+                jwks_client = _get_jwks_client(f"{supabase_url}/auth/v1/.well-known/jwks.json")
+                signing_key = jwks_client.get_signing_key_from_jwt(token)
+                return jwt.decode(
+                    token,
+                    signing_key.key,
+                    algorithms=[alg],
+                    audience="authenticated",
+                    issuer=f"{supabase_url}/auth/v1",
+                )
+
+        if jwt_secret:
+            return jwt.decode(
+                token,
+                jwt_secret,
+                algorithms=["HS256"],
+                audience="authenticated",
+            )
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token algorithm requires SUPABASE_JWT_SECRET or matching JWKS key.",
         )
-        return payload
+    except HTTPException:
+        raise
     except ImportError as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="PyJWT is required when SUPABASE_JWT_SECRET is configured.",
+            detail="PyJWT is required for Supabase token verification.",
         ) from exc
     except Exception as exc:
         raise HTTPException(
@@ -83,10 +128,11 @@ def verify_supabase_token(authorization: Optional[str] = Header(default=None)) -
 @app.get("/api/health")
 def health_check():
     pipeline = get_pipeline()
+    auth_enforced = bool(os.getenv("SUPABASE_URL") or os.getenv("SUPABASE_JWT_SECRET"))
     return {
         "status": "ok",
         "visual_backend": pipeline.visual_detector.backend,
-        "auth_enforced": bool(os.getenv("SUPABASE_JWT_SECRET")),
+        "auth_enforced": auth_enforced,
         "max_video_mb": SETTINGS.max_video_mb,
         "max_duration_seconds": SETTINGS.max_duration_seconds,
     }

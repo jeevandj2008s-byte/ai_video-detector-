@@ -56,20 +56,23 @@ function GoogleEmblem() {
 }
 
 export function LoginPage({ onNavigate }: LoginPageProps) {
-  const { signInWithGoogle } = useAuth();
+  const { signInWithGoogle, authError, clearAuthError, loading } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reduce = useReducedMotion();
 
   const handleGoogleSignIn = async () => {
     setError(null);
+    clearAuthError();
     setSubmitting(true);
     const res = await signInWithGoogle();
-    setSubmitting(false);
     if (res.error) {
       setError(res.error);
+      setSubmitting(false);
     }
   };
+
+  const displayError = error || authError;
 
   return (
     <main className="pg-login-page">
@@ -137,15 +140,15 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                 type="button"
                 className="pg-btn pg-btn--google"
                 onClick={handleGoogleSignIn}
-                disabled={submitting}
+                disabled={submitting || loading}
               >
                 <GoogleEmblem />
                 <span>{submitting ? "Connecting to Google..." : "Continue with Google"}</span>
               </button>
 
-              {error && (
+              {displayError && (
                 <p role="alert" className="pg-login-error">
-                  {error}
+                  {displayError}
                 </p>
               )}
 

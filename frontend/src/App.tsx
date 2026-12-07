@@ -78,7 +78,7 @@ const HERO_PINS: PinRecord[] = [
 ];
 
 export default function App() {
-  const { user, session, isConfigured } = useAuth();
+  const { user, session, loading, isConfigured } = useAuth();
   const [currentPath, setCurrentPath] = useState<string>(() =>
     typeof window !== "undefined" ? window.location.pathname : "/"
   );
@@ -107,10 +107,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (user && currentPath === "/login") {
+    if (!loading && user && currentPath === "/login") {
       navigate("/");
     }
-  }, [user, currentPath]);
+  }, [loading, user, currentPath]);
 
   const activePin = HERO_PINS[pinIndex];
 
@@ -144,6 +144,9 @@ export default function App() {
   const handleAnalyze = async () => {
     if (!selectedFile) {
       fileInputRef.current?.click();
+      return;
+    }
+    if (loading) {
       return;
     }
     if (isConfigured && !session) {

@@ -33,3 +33,6 @@ create policy "Users can insert their own screening runs"
   for insert
   to authenticated
   with check ((select auth.uid()) = user_id);
+
+revoke all on public.screening_runs from anon;
+grant select, insert on public.screening_runs to authenticated;

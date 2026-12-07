@@ -7,12 +7,14 @@ export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
     supabaseAnonKey &&
     !supabaseUrl.includes("your-project-ref") &&
+    !supabaseAnonKey.includes("your-publishable-or-anon-key") &&
     !supabaseAnonKey.includes("your-anon-key")
 );
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl!, supabaseAnonKey!, {
       auth: {
+        flowType: "pkce",
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: true,

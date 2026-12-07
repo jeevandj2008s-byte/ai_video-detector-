@@ -22,3 +22,13 @@ def test_api_health_endpoint():
     data = resp.json()
     assert data["status"] == "ok"
     assert data["max_video_mb"] == 100
+
+
+def test_api_analyze_requires_bearer_when_supabase_configured(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    client = TestClient(app)
+    resp = client.post(
+        "/api/analyze",
+        files={"file": ("sample.mp4", b"fake-video-bytes", "video/mp4")},
+    )
+    assert resp.status_code == 401

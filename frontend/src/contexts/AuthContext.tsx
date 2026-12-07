@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 
@@ -14,6 +14,8 @@ interface AuthContextValue {
   profile: UserProfile | null;
   session: Session | null;
   loading: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
   isConfigured: boolean;
   signInWithGoogle: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
@@ -44,9 +46,39 @@ function extractProfile(user: User | null): UserProfile | null {
   return { fullName, email, avatarUrl, initials };
 }
 
+function readOAuthCallbackError(): string | null {
+  if (typeof window === "undefined") return null;
+  const searchParams = new URLSearchParams(window.location.search);
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const message =
+    searchParams.get("error_description") ||
+    hashParams.get("error_description") ||
+    searchParams.get("error") ||
+    hashParams.get("error");
+
+  if (message) {
+    const cleanUrl = window.location.pathname;
+    window.history.replaceState({}, "", cleanUrl);
+    return message;
+  }
+  return null;
+}
+
+function getRedirectUrl(): string | undefined {
+  const configured = import.meta.env.VITE_SUPABASE_REDIRECT_URL as string | undefined;
+  if (configured && configured.trim()) {
+    return configured.trim();
+  }
+  if (typeof window !== "undefined") {
+    return window.location.origin;
+  }
+  return undefined;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(isSupabaseConfigured);
+  const [authError, setAuthError] = useState<string | null>(() => readOAuthCallbackError());
 
   useEffect(() => {
     if (!supabase) {
@@ -54,40 +86,70 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
-    });
+    let active = true;
+
+    supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setAuthError(error.message);
+        }
+        setSession(data.session);
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setAuthError(err instanceof Error ? err.message : "Failed to restore session.");
+        setLoading(false);
+      });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
+      if (nextSession) {
+        setAuthError(null);
+      }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
-  const signInWithGoogle = async () => {
+  const clearAuthError = useCallback(() => setAuthError(null), []);
+
+  const signInWithGoogle = useCallback(async () => {
     if (!supabase) {
-      return {
-        error: "Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in frontend/.env.local.",
-      };
+      const msg =
+        "Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in frontend/.env.local.";
+      setAuthError(msg);
+      return { error: msg };
     }
+    setAuthError(null);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+        redirectTo: getRedirectUrl(),
       },
     });
-    return { error: error ? error.message : null };
-  };
-
-  const signOut = async () => {
-    if (supabase) {
-      await supabase.auth.signOut();
+    if (error) {
+      setAuthError(error.message);
+      return { error: error.message };
     }
-  };
+    return { error: null };
+  }, []);
+
+  const signOut = useCallback(async () => {
+    if (supabase) {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        setAuthError(error.message);
+      }
+    }
+  }, []);
 
   const user = session?.user ?? null;
   const profile = useMemo(() => extractProfile(user), [user]);
@@ -99,6 +161,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         session,
         loading,
+        authError,
+        clearAuthError,
         isConfigured: isSupabaseConfigured,
         signInWithGoogle,
         signOut,

@@ -10,7 +10,7 @@ interface NavbarProps {
 }
 
 export function Navbar({ currentPath, onNavigate }: NavbarProps) {
-  const { profile, signOut } = useAuth();
+  const { profile, loading, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [avatarBroken, setAvatarBroken] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -119,7 +119,9 @@ export function Navbar({ currentPath, onNavigate }: NavbarProps) {
         <div className="pg-nav-actions" ref={containerRef}>
           <span className="pg-nav-note pg-mono">8–30s · ≤ 100 MB</span>
 
-          {profile ? (
+          {loading ? (
+            <span className="pg-nav-note">Checking session...</span>
+          ) : profile ? (
             <div className="pg-profile-wrap">
               <button
                 ref={triggerRef}
